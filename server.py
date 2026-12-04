@@ -1,4 +1,4 @@
-﻿import logging
+import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 import sys
@@ -67,11 +67,11 @@ async def websocket_room(websocket: WebSocket, room_code: str):
             rooms.pop(code, None)
 
 if __name__ == "__main__":
-    logger.info("Starting Chai & Chakkar WebSocket Relay on 0.0.0.0:8765")
+    logger.info("Starting Chai & Chakkar WebSocket Relay on 0.0.0.0:8770")
     uvicorn.run(
         "server:app",
         host="0.0.0.0",
-        port=8765,
+        port=8770,
         reload=False,
         log_config=None,  # Route Uvicorn logs cleanly into root_logger -> server.log
     )

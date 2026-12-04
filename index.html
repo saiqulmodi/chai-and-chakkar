@@ -295,6 +295,40 @@
       user-select: none;
       transition: border-color 0.2s ease, transform 0.15s ease;
     }
+    /* ---------- Stage Mode ---------- */
+    #stageBar {
+      position: absolute; top: 2.2%; left: 50%; transform: translateX(-50%);
+      display: none; align-items: center; gap: 6px; z-index: 4;
+      max-width: calc(100% - 28px); padding: 3px 8px; border-radius: 99px;
+      background: rgba(28,16,8,0.82); color: #fde68a; border: 1px solid rgba(250,204,21,0.45);
+      font-size: 0.7rem; font-weight: 800; white-space: nowrap; pointer-events: none;
+      font-variant-numeric: tabular-nums;
+    }
+    #stageBar .sbTitle { color: #fff; }
+    #stageBar .sbTgt { display: inline-flex; align-items: center; gap: 2px; }
+    #stageBar .sbTgt.done { color: #6ee7b7; }
+    #stageBar .sbTgt canvas { width: 16px; height: 16px; }
+    #stageBar .sbDrops.low { color: #fca5a5; }
+    #canvasWrap.stageOn #toast { top: 9%; }
+    #stageOverlay {
+      position: absolute; inset: 0; background: rgba(24,16,10,0.93);
+      border-radius: 18px; display: none; flex-direction: column;
+      align-items: center; justify-content: center; color: #fff;
+      gap: 8px; padding: 12px; text-align: center; z-index: 11; overflow: hidden;
+    }
+    #stageOverlay .soTitle { font-size: 1.3rem; font-weight: 900; color: #fde68a; }
+    #stageOverlay .soText { font-size: 0.8rem; opacity: 0.95; max-width: 320px; line-height: 1.45; }
+    #stageOverlay .soStars { font-size: 2rem; letter-spacing: 4px; }
+    #stageOverlay .soBtns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
+    #stageOverlay .stageGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: min(330px, 100%); }
+    #stageOverlay .stageBtn {
+      background: #3b2314; color: #fff; border: 1px solid #b45309; border-radius: 10px;
+      padding: 6px 8px; text-align: left; cursor: pointer; font-size: 0.72rem; line-height: 1.3;
+    }
+    #stageOverlay .stageBtn b { color: #fde68a; font-size: 0.8rem; }
+    #stageOverlay .stageBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+    #stageOverlay .stageBtn .tg { display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; }
+    #stageOverlay .stageBtn canvas { width: 14px; height: 14px; }
     #pingHudPill.pulse { transform: scale(1.12); }
     #pingHudPill svg rect, #pingHudPill svg circle { transition: fill 0.2s ease, opacity 0.2s ease; }
     #pingDot { animation: pingDotBlink 1.6s infinite ease-in-out; }
@@ -332,6 +366,7 @@
   <div id="canvasWrap">
     <div id="toast"></div>
     <div id="peerBadge">2P: 0</div>
+    <div id="stageBar"></div>
     <canvas id="game" width="400" height="600"></canvas>
     <div id="homeOverlay">
       <div class="homeTitle">☕ Chai &amp; Chakkar</div>
@@ -348,8 +383,10 @@
       <div class="homeBtns">
         <button class="btn" id="homeContinueBtn" style="display:none;">▶️ Continue</button>
         <button class="btn" id="homePlayBtn">▶️ Play</button>
+        <button class="btn sec" id="homeStageBtn">🎯 Stages</button>
       </div>
     </div>
+    <div id="stageOverlay"></div>
     <div id="gameOverOverlay">
       <div style="font-size:1.35rem;font-weight:900;">Dabba Full!</div>
       <div id="finalStats" style="font-size:0.9rem;opacity:0.92;"></div>
@@ -377,9 +414,10 @@
       <div class="tabBody" id="tabPlay">
         <div class="row">
           <span>Mode</span>
-          <div style="display:flex;gap:6px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
             <button class="btn" id="modeEndlessBtn">♾️ Endless</button>
             <button class="btn sec" id="modeDailyBtn">📅 Daily</button>
+            <button class="btn sec" id="modeStageBtn">🎯 Stages</button>
           </div>
         </div>
         <div class="row">
@@ -746,7 +784,7 @@
   let runStartedAt = 0;
   function runStart() {
     runStartedAt = Date.now();
-    track("level_start", { level: level, mode: isDaily ? "daily" : "endless" });
+    track("level_start", { level: level, mode: stage ? "stage" : isDaily ? "daily" : "endless" });
   }
   function runEnd() {
     const seconds = runStartedAt ? Math.round((Date.now() - runStartedAt) / 1000) : 0;
@@ -883,16 +921,16 @@
 
   // Landing point of a snack of radius r dropped at x: first snack it touches, or the floor
   function landingAt(x, r) {
-    let y = FLOOR - r, tier = -2;
+    let y = FLOOR - r, tier = -2, on = null;
     for (const b of bodies) {
       if (b.merged) continue;
       const dx = Math.abs(b.x - x), sumR = b.r + r;
       if (dx < sumR) {
         const yCand = b.y - Math.sqrt(sumR * sumR - dx * dx);
-        if (yCand < y) { y = yCand; tier = b.tier; }
+        if (yCand < y) { y = yCand; tier = b.tier; on = b; }
       }
     }
-    return { y, tier };
+    return { y, tier, on };
   }
 
   function seededRand() {
@@ -922,7 +960,18 @@
     { key: "mystery",  name: "🎁 Mystery Box",        desc: "Some drops come as a box: you see the snack only when it lands." }
   ];
   let twistOn = Object.assign({}, ...TWISTS.map(t => ({ [t.key]: true })), store.get("twists", {}));
-  const TW = k => !!twistOn[k];
+  // Stage Mode (levels.json): null in Endless / Daily. In a stage only the twists that level lists are live.
+  let stage = null;
+  function TW(k) {
+    if (!stage) return !!twistOn[k];
+    const t = stage.twists || {};
+    if (k === "customer") return !!t.hungryCustomer;
+    if (k === "masala") return t.masalaRainAtDrop != null;
+    if (k === "arrow") return t.chakkarTiltEvery != null && !!twistOn.arrow;
+    return false;
+  }
+  function tiltEvery() { return stage ? stage.twists.chakkarTiltEvery : 12; }   // null = no tilt in this stage
+  function chaiEvery() { return stage ? (stage.twists.cuttingChaiEvery || 0) : 12; }
   function freshTw() {
     return { masalaT: 0, order: null, hot: null, slip: 0, tiltDir: Math.random() < 0.5 ? -1 : 1, curMys: false, nextMys: false, inset: 0 };
   }
@@ -971,6 +1020,7 @@
 
   // Called whenever a merge makes a new snack of tier nt
   function onSnackMade(nt, x, y) {
+    if (stage) stageOnMade(nt);
     if (nt >= 9) unlockAch("tier9");
     if (nt === 13) unlockAch("tier13");
     if (tw.order && TW("customer") && nt === tw.order.tier) {
@@ -1010,7 +1060,7 @@
       tw.order = { tier: t, left: 10 };
       showToast(`🧑 Customer wants ${tierName(t)} in 10 drops!`);
       tone(620, 0.08, "triangle", 0.1); tone(780, 0.1, "triangle", 0.1, 0.09);
-    } else if (TW("masala") && tw.masalaT <= 0 && roll >= 0.09 && roll < 0.14) {
+    } else if (!stage && TW("masala") && tw.masalaT <= 0 && roll >= 0.09 && roll < 0.14) {
       tw.masalaT = 3;
       showToast("🌶️ Masala Rain! Near-twins merge for 3 s");
       tone(880, 0.06, "square", 0.06); tone(990, 0.06, "square", 0.06, 0.07);
@@ -1092,6 +1142,319 @@
     }
   }
 
+  // ---------- Stage Mode: Levels 1-5 from levels.json (GitHub issue #1) ----------
+  // levels.json numbers tiers 1..8 by id; these are their places in the 14-snack ladder.
+  const STAGE_TIER_INDEX = { elaichi: 0, rasgulla: 1, kulfi: 2, pani_puri: 3, samosa: 4, vada_pav: 7, jalebi: 8, masala_chai: 9 };
+  let stageData = null;
+  let stageSelectOpen = false, stageSelectFromHome = false;
+  let sr = null;   // this stage run: targets made, extra drops, golden plate merges, end timers
+  const esc = v => String(v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  function loadStages() {
+    return fetch("levels.json", { cache: "no-cache" })
+      .then(r => r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)))
+      .then(d => {
+        if (!d || !Array.isArray(d.levels) || !d.levels.length) throw new Error("no levels");
+        stageData = d;
+        return d;
+      });
+  }
+  function stageIdx(tierNum) {
+    const t = (stageData.tiers || []).find(x => x.tier === tierNum);
+    const i = t ? STAGE_TIER_INDEX[t.id] : undefined;
+    return i !== undefined ? i : Math.max(0, tierNum - 1);
+  }
+  function tIdx(t) { return STAGE_TIER_INDEX[t.id] !== undefined ? STAGE_TIER_INDEX[t.id] : stageIdx(t.tier); }
+  function stageProg() {
+    const p = store.get("stages", null) || {};
+    return { unlocked: Math.max(1, Number(p.unlocked) || 1), stars: p.stars || {}, best: p.best || {} };
+  }
+  function stageInset() { return (W - 44) * (1 - (stage.dabbaWidthScale || 1)) / 2; }
+  function stageX(pct) { return WALL_L + (WALL_R - WALL_L) * pct / 100; }
+  function stageDropsLeft() { return stage && sr ? stage.dropLimit + sr.extra - dropCount : Infinity; }
+  function stageTargetsDone() { return !!sr && stage.targets.every(t => (sr.made[tIdx(t)] || 0) >= t.count); }
+  function stageProgressPct() {
+    if (!sr) return 0;
+    let have = 0, need = 0;
+    for (const t of stage.targets) { have += Math.min(t.count, sr.made[tIdx(t)] || 0); need += t.count; }
+    return need ? have / need * 100 : 0;
+  }
+  function starStr(n, of = 3) { return "⭐".repeat(n) + "☆".repeat(Math.max(0, of - n)); }
+  function fillTargetIcons(root) {   // swap <span class="tg" data-t data-c> placeholders for snack icons
+    root.querySelectorAll(".tg").forEach(sp => {
+      const t = getActiveTiers()[Number(sp.dataset.t)];
+      if (!t) return;
+      sp.prepend(makeMiniCanvas(t, 32));
+    });
+  }
+  function targetsHtml(L, made) {
+    return L.targets.map(t => {
+      const i = tIdx(t);
+      const txt = made ? `${Math.min(t.count, made[i] || 0)}/${t.count}` : `×${t.count}`;
+      return `<span class="tg" data-t="${i}" title="${esc(tierName(i))}">${txt}</span>`;
+    }).join(" ");
+  }
+  // Golden Plate: where the ring is right now (alternating plates switch every N drops)
+  function plateGeom() {
+    const gp = stage && stage.goldenPlate;
+    if (!gp || !Array.isArray(gp.positions) || !gp.positions.length) return null;
+    const idx = gp.mode === "alternate" && gp.switchEveryDrops ? Math.floor(dropCount / gp.switchEveryDrops) % gp.positions.length : 0;
+    const pos = gp.positions[idx];
+    const R = getActiveTiers()[STAGE_TIER_INDEX.samosa].r * ((stageData.goldenPlateRules || {}).radiusScale || 1.5);
+    const x = Math.min(WALL_R - R, Math.max(WALL_L + R, stageX(pos.xPct)));
+    const y = Math.min(FLOOR - R, Math.max(DANGER_Y + R, H * pos.yPct / 100));
+    return { x, y, R };
+  }
+  // Called for every merge: returns the score multiplier and runs the Golden Plate effects
+  function stageGolden(x, y, nt) {
+    if (!stage || !sr || sr.ended) return 1;
+    const g = plateGeom();
+    if (!g || Math.hypot(x - g.x, y - g.y) > g.R) return 1;
+    const rules = stageData.goldenPlateRules || {};
+    const mult = rules.scoreMultiplier || 3;
+    sr.gp++;
+    if (stage.targets.some(t => tIdx(t) === nt)) sr.tgtInGP = true;
+    const maxT = (rules.crumbMaxTier || 2) - 1;   // levels.json tiers start at 1
+    const crumbs = bodies
+      .filter(o => !o.merged && o.tier >= 0 && o.tier <= maxT && Math.hypot(o.x - x, o.y - y) < g.R * 2.5)
+      .sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y))
+      .slice(0, rules.crumbClearCount != null ? rules.crumbClearCount : 2);
+    for (const o of crumbs) { o.merged = true; spawnParticles(o.x, o.y, "#fde68a", 10); spawnPopup(o.x, o.y - 8, "💥 pop", "#fde68a", false); }
+    spawnPopup(x, y - 42, `✨ GOLDEN PLATE! ${mult}x`, "#facc15", true);
+    spawnParticles(x, y, "#facc15", 22);
+    tone(1046.5, 0.14, "triangle", 0.13); tone(1318.5, 0.2, "triangle", 0.11, 0.08); buzz([15, 20, 30]);
+    return mult;
+  }
+  function stageOnMade(nt) {
+    if (!sr || sr.ended) return;
+    for (const t of stage.targets) {
+      if (tIdx(t) !== nt) continue;
+      sr.made[nt] = (sr.made[nt] || 0) + 1;
+      if (sr.made[nt] === t.count) showToast(`✅ ${tierName(nt)} order done!`);
+    }
+    if (stageTargetsDone() && sr.winT < 0) sr.winT = 0.9;   // short pause so the last merge is seen
+  }
+  function stageOnDrop() {
+    if (!sr) return;
+    const t = stage.twists || {};
+    if (t.masalaRainAtDrop != null && dropCount === t.masalaRainAtDrop) {
+      tw.masalaT = 3;
+      showToast("🌶️ Masala Rain! Near-twins merge for 3 s");
+      tone(880, 0.06, "square", 0.06); tone(990, 0.06, "square", 0.06, 0.07);
+    }
+    const gp = stage.goldenPlate;
+    if (gp && gp.mode === "alternate" && gp.switchEveryDrops && dropCount % gp.switchEveryDrops === 0) showToast("✨ The Golden Plate moved!");
+    const left = stageDropsLeft();
+    if (left === 3) showToast("⏳ 3 drops left!");
+    if (left === 0 && !stageTargetsDone()) showToast("⏳ Last drop! Let it settle…");
+  }
+  function stageTick(dt) {
+    if (!sr || sr.ended || gameOver) return;
+    if (sr.winT >= 0) { sr.winT -= dt; if (sr.winT <= 0) stageEnd("win"); return; }
+    if (stageDropsLeft() <= 0) {
+      const moving = bodies.some(b => Math.hypot(b.vx, b.vy) > 30);
+      sr.outT += dt;
+      if ((!moving && sr.outT > 1.2) || sr.outT > 4) stageEnd("drops");
+    } else sr.outT = 0;
+  }
+  function stageSetup() {
+    document.getElementById("canvasWrap").classList.toggle("stageOn", !!stage);
+    hideStageOverlay();
+    if (!stage) { sr = null; renderStageBar(); return; }
+    sr = { made: {}, extra: 0, gp: 0, tgtInGP: false, outT: 0, winT: -1, ended: false };
+    tw.inset = stageInset(); WALL_L = 22 + tw.inset; WALL_R = W - 22 - tw.inset;
+    const tiers = getActiveTiers();
+    for (const s of stage.starterSnacks || []) {   // pre-seeded at the bottom before drop 1
+      const i = stageIdx(s.tier), r = tiers[i].r;
+      const x = Math.min(WALL_R - r, Math.max(WALL_L + r, stageX(s.xPct)));
+      bodies.push({ x, y: FLOOR - r, vx: 0, vy: 0, tier: i, r, age: 1, merged: false });
+    }
+    const order = stage.targets.map(t => `${t.count}× ${tierName(tIdx(t))}`).join(" + ");
+    showToast(`🎯 Make ${order} in ${stage.dropLimit} drops`);
+  }
+  let stageBarKey = "";
+  function renderStageBar() {
+    const el = document.getElementById("stageBar");
+    if (!el) return;
+    if (!stage || !sr) { el.style.display = "none"; stageBarKey = ""; return; }
+    const left = Math.max(0, stageDropsLeft());
+    const key = activePackKey + JSON.stringify(sr.made) + left + stage.level;
+    el.style.display = "inline-flex";
+    if (key === stageBarKey) return;
+    stageBarKey = key;
+    el.innerHTML = `<span class="sbTitle">🎯 L${stage.level}</span>` +
+      stage.targets.map(t => {
+        const i = tIdx(t), have = Math.min(t.count, sr.made[i] || 0);
+        return `<span class="sbTgt tg${have >= t.count ? " done" : ""}" data-t="${i}">${have}/${t.count}</span>`;
+      }).join("") +
+      `<span class="sbDrops${left <= 3 ? " low" : ""}">⬇️ ${left} drop${left === 1 ? "" : "s"}</span>`;
+    fillTargetIcons(el);
+  }
+  function hideStageOverlay() {
+    stageSelectOpen = false;
+    const o = document.getElementById("stageOverlay");
+    if (o) o.style.display = "none";
+  }
+  function showStageOverlay(html) {
+    const o = document.getElementById("stageOverlay");
+    o.innerHTML = html;
+    fillTargetIcons(o);
+    o.style.display = "flex";
+    return o;
+  }
+  function openStageSelect(fromHome) {
+    (stageData ? Promise.resolve(stageData) : loadStages()).then(() => {
+      stageSelectFromHome = !!fromHome;
+      if (homeOpen) { homeOpen = false; document.getElementById("homeOverlay").style.display = "none"; }
+      renderStageSelect();
+    }).catch(() => showToast("⚠️ Could not load levels.json"));
+  }
+  function renderStageSelect() {
+    const p = stageProg();
+    stageSelectOpen = true;
+    const o = showStageOverlay(
+      `<div class="soTitle">🎯 Stage Mode</div>
+       <div class="soText">Cook the Target Order before the drops run out. Fewer drops and ✨ Golden Plate merges earn more stars.</div>
+       <div class="stageGrid">${stageData.levels.map(L => {
+         const locked = L.level > p.unlocked;
+         return `<button class="stageBtn" data-lv="${L.level}"${locked ? " disabled" : ""}><b>${locked ? "🔒 " : ""}L${L.level} ${esc(L.title)}</b><br>${targetsHtml(L)} · ${L.dropLimit} drops<br>${starStr(Number(p.stars[L.level]) || 0)}</button>`;
+       }).join("")}</div>
+       <div class="soBtns"><button class="btn sec" data-act="back">← Back</button></div>`);
+    o.querySelectorAll(".stageBtn").forEach(b => { b.onclick = () => startStage(Number(b.dataset.lv)); });
+    o.querySelector('[data-act="back"]').onclick = () => {
+      const ended = !stage || !sr || sr.ended || gameOver;
+      hideStageOverlay();
+      if (stageSelectFromHome || (stage && ended)) showHome();
+      else last = performance.now();
+    };
+  }
+  function startStage(n) {
+    const L = stageData && stageData.levels.find(x => x.level === n);
+    if (!L || n > stageProg().unlocked) return;
+    stage = L; isDaily = false;
+    homeOpen = false; document.getElementById("homeOverlay").style.display = "none";
+    resetGame(1);
+    last = performance.now();
+    coachStart();
+  }
+  function stageEnd(kind) {
+    if (!sr || sr.ended) return;
+    if (kind !== "win" && stageTargetsDone()) kind = "win";
+    sr.ended = true; gameOver = true;
+    const used = dropCount, L = stage, S = L.stars || {};
+    const p = stageProg();
+    const next = stageData.levels.find(x => x.level === L.level + 1);
+    const extra = (stageData.rescueOffer || {}).extraDrops || 5;
+    let html;
+    if (kind === "win") {
+      let stars = 1;
+      if (S.two && used <= S.two.maxDrops) stars = 2;
+      if (stars === 2 && S.three && used <= S.three.maxDrops &&
+          sr.gp >= (S.three.minGoldenPlateMerges || 0) &&
+          (!S.three.requireTargetInGoldenPlate || sr.tgtInGP)) stars = 3;
+      const k = String(L.level);
+      const prevStars = Number(p.stars[k]) || 0;
+      p.stars[k] = Math.max(prevStars, stars);
+      p.best[k] = p.best[k] ? Math.min(p.best[k], used) : used;
+      p.unlocked = Math.max(p.unlocked, Math.min(stageData.levels.length, L.level + 1));
+      store.set("stages", p);
+      track("level_complete", { level: L.level, mode: "stage", stars, drops: used, score });
+      runStartedAt = 0;
+      spawnConfetti(); playLevelFanfare(); buzz([30, 30, 50]);
+      const three = S.three ? `⭐⭐⭐ ≤ ${S.three.maxDrops} drops` +
+        (S.three.minGoldenPlateMerges ? ` + ${S.three.minGoldenPlateMerges} ✨ merge` : "") +
+        (S.three.requireTargetInGoldenPlate ? " + order made on the ✨ plate" : "") : "";
+      html = `<div class="soTitle">🎉 Stage ${L.level} Clear!</div>
+        <div class="soStars">${starStr(stars)}</div>
+        <div class="soText"><b>${esc(L.title)}</b><br>Drops used <b>${used}</b> / ${L.dropLimit} · ✨ ${sr.gp} golden · ${score.toLocaleString()} pts${stars > prevStars && prevStars ? "<br>🏅 New best stars!" : ""}</div>
+        <div class="soText" style="font-size:0.72rem;opacity:0.8;">⭐⭐ ≤ ${S.two ? S.two.maxDrops : "-"} drops · ${three}</div>
+        <div class="soBtns">${next ? `<button class="btn" data-act="next">▶️ Level ${next.level}</button>` : ""}<button class="btn sec" data-act="retry">↻ Replay</button><button class="btn sec" data-act="list">🎯 Stages</button></div>
+        ${next ? "" : `<div class="soText">🏆 All ${stageData.levels.length} stages cleared!</div>`}`;
+    } else {
+      runEnd();
+      const canRescue = kind === "drops" && SC() && SC().offer && !peerConnected;
+      html = `<div class="soTitle">${kind === "drops" ? "⏳ Out of Drops!" : "🫙 Dabba Full!"}</div>
+        <div class="soText">Order so far: ${targetsHtml(L, sr.made)}</div>
+        <div class="soBtns">${canRescue ? `<button class="btn" data-act="rescue">➕ ${extra} Extra Drops (Stratos Coins)</button>` : ""}<button class="btn${canRescue ? " sec" : ""}" data-act="retry">↻ Retry</button><button class="btn sec" data-act="list">🎯 Stages</button></div>
+        ${kind === "drops" && !canRescue ? `<div class="soText" style="font-size:0.7rem;opacity:0.7;">➕ ${extra} Extra Drops are offered for Stratos Coins when you play on Stratos.</div>` : ""}`;
+    }
+    const o = showStageOverlay(html);
+    const on = (act, fn) => { const b = o.querySelector(`[data-act="${act}"]`); if (b) b.onclick = fn; };
+    on("next", () => startStage(next.level));
+    on("retry", () => startStage(L.level));
+    on("list", () => openStageSelect(false));
+    on("rescue", () => {
+      const c = SC();
+      if (!c || !c.offer) return;
+      track("reward_offered", { item: "extra_drops" });
+      c.offer("extra_drops", () => {
+        track("reward_taken", { item: "extra_drops" });
+        sr.extra += extra; sr.ended = false; sr.outT = 0;
+        gameOver = false; overflowTimer = 0;
+        hideStageOverlay();
+        showToast(`➕ ${extra} Extra Drops!`);
+        updateHUD();
+      });
+    });
+    updateHUD();
+  }
+  function drawGoldenPlate(overSnacks) {
+    const g = plateGeom();
+    if (!g) return;
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 300);
+    ctx.save();
+    if (!overSnacks) {
+      const rg = ctx.createRadialGradient(g.x, g.y, g.R * 0.2, g.x, g.y, g.R);
+      rg.addColorStop(0, "rgba(250,204,21,0.05)");
+      rg.addColorStop(1, "rgba(250,204,21,0.24)");
+      ctx.fillStyle = rg;
+      ctx.beginPath(); ctx.arc(g.x, g.y, g.R, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowColor = "#facc15"; ctx.shadowBlur = 12 + 10 * pulse;
+      ctx.strokeStyle = nightMode ? "#d4a24c" : "#c59249"; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.arc(g.x, g.y, g.R - 3.5, 0, Math.PI * 2); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(g.x, g.y, g.R - 8, 0, Math.PI * 2); ctx.stroke();
+      ctx.font = "900 11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = nightMode ? "#fde68a" : "#92400e";
+      ctx.fillText(`✨ ${(stageData.goldenPlateRules || {}).scoreMultiplier || 3}x`, g.x, g.y - g.R + 17);
+    } else {   // a light dashed outline on top so the ring still shows when snacks cover it
+      ctx.globalAlpha = 0.3 + 0.25 * pulse;
+      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = "#facc15"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(g.x, g.y, g.R - 3.5, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // Curved arrow for the roll preview: around the snack it lands on, or along the tilted floor
+  function drawRollArrow(rp) {
+    const { dir, cx, cy, r, on } = rp;
+    let ex, ey, ang;
+    const path = () => {
+      ctx.beginPath();
+      if (on) {
+        const R = on.r + r, a0 = Math.atan2(cy - on.y, cx - on.x), a1 = a0 + dir * 0.6;
+        ctx.arc(on.x, on.y, R, a0, a1, dir < 0);
+        ex = on.x + R * Math.cos(a1); ey = on.y + R * Math.sin(a1); ang = a1 + dir * Math.PI / 2;
+      } else {
+        const y = cy - r * 0.3;
+        ctx.moveTo(cx, y); ctx.quadraticCurveTo(cx + dir * 20, y - 14, cx + dir * 38, y);
+        ex = cx + dir * 38; ey = y; ang = Math.atan2(14, dir * 18);
+      }
+    };
+    const head = () => {
+      ctx.save(); ctx.translate(ex, ey); ctx.rotate(ang);
+      ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-5, -6.5); ctx.lineTo(-5, 6.5); ctx.closePath();
+      ctx.fill(); ctx.stroke(); ctx.restore();
+    };
+    ctx.save();
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(28,16,8,0.85)"; ctx.fillStyle = "rgba(28,16,8,0.85)"; ctx.lineWidth = 6;
+    path(); ctx.stroke(); head();
+    ctx.strokeStyle = "#fde68a"; ctx.fillStyle = "#fde68a"; ctx.lineWidth = 2.6;
+    path(); ctx.stroke(); ctx.lineWidth = 1; head();
+    ctx.restore();
+  }
+
   // Toasts queue up so two notes on the same drop are both seen
   let toastQueue = [], toastBusyUntil = 0;
   function showToast(msg) {
@@ -1129,10 +1492,10 @@
 
   function resetGame(startLv = 1) {
     bodies = []; particles = []; popups = []; confetti = []; chainCount = 0; lastMergeAt = 0; shakeTime = 0; shakeMax = 0; shakeMag = 0; beatRecordThisRun = false; syncBestHudPill(false); dropCount = 0; maxComboRun = 1; const cp = document.getElementById("comboPill"); if (cp) cp.style.display = "none";
-    level = Math.max(1, startLv);
-    score = level > 1 ? levelThreshold(level - 1) : 0;
+    level = stage ? stage.level : Math.max(1, startLv);
+    score = level > 1 && !stage ? levelThreshold(level - 1) : 0;
     tw = freshTw();
-    dropsUntilChakkar = 12;
+    dropsUntilChakkar = tiltEvery() || 12;
     tiltAngle = 0; tiltTimer = 0;
     overflowTimer = 0; gameOver = false;
     idleTimer = 0; topCreepPct = 0;
@@ -1151,6 +1514,7 @@
     const ov = document.getElementById("gameOverOverlay");
     ov.firstElementChild.textContent = "Dabba Full!";
     ov.style.display = "none";
+    stageSetup();
     updateHUD();
     if (bossLevel()) onLevelChange();
     runStart();
@@ -1158,10 +1522,13 @@
 
   function updateHUD() {
     const tiers = getActiveTiers();
-    document.getElementById("scorePill").textContent = `${score.toLocaleString()} · ⭐${level}`;
+    document.getElementById("scorePill").textContent = stage ? `${score.toLocaleString()} · 🎯L${stage.level}` : `${score.toLocaleString()} · ⭐${level}`;
     document.getElementById("chakkarPill").textContent = `🔔 ${dropsUntilChakkar}`;
-    const chaiRem = 12 - (dropCount % 12);
+    document.getElementById("chakkarPill").style.display = tiltEvery() ? "" : "none";
+    const ce = chaiEvery();
+    const chaiRem = ce ? ce - (dropCount % ce) : 0;
     const chaiEl = document.getElementById("chaiPill");
+    if (chaiEl) chaiEl.style.display = ce ? "" : "none";
     if (chaiEl) {
       chaiEl.textContent = currentTier === -1 ? "☕ READY!" : `☕ ${chaiRem}`;
       chaiEl.style.background = currentTier === -1 ? "#f59e0b" : "";
@@ -1183,8 +1550,9 @@
 
     const prevT = level > 1 ? levelThreshold(level - 1) : 0;
     const nextT = levelThreshold(level);
-    const pct = Math.min(100, Math.max(0, ((score - prevT) / (nextT - prevT)) * 100));
+    const pct = stage ? stageProgressPct() : Math.min(100, Math.max(0, ((score - prevT) / (nextT - prevT)) * 100));
     document.getElementById("lvBar").style.width = pct + "%";
+    renderStageBar();
 
     const hintBtn = document.getElementById("hintToggleBtn");
     if (hintCharges > 0) {
@@ -1207,7 +1575,7 @@
       nextHintThreshold += 1000;
       showToast("🎯 5 Drop Hints Ready in Menu!");
     }
-    while (score >= levelThreshold(level)) {
+    while (!stage && score >= levelThreshold(level)) {
       if (bossLevel()) unlockAch("boss");
       level++;
       if (level > maxLevelUnlocked) {
@@ -1265,7 +1633,8 @@
   }
 
   function dropSnack() {
-    if (gameOver || dropCooldown > 0 || homeOpen) return;
+    if (gameOver || dropCooldown > 0 || homeOpen || stageSelectOpen) return;
+    if (stage && stageDropsLeft() <= 0) return;
     const r = tierInfo(currentTier).r;
     const x = Math.min(WALL_R - r - 2, Math.max(WALL_L + r + 2, aimX));
     bodies.push({ x, y: spawnY(r, x), vx: 0, vy: 40, tier: currentTier, r, age: 0, merged: false, mystery: tw.curMys && TW("mystery") });
@@ -1280,9 +1649,10 @@
       if (hintCharges === 0) hintEnabled = false;
     }
 
-    dropsUntilChakkar--;
-    if (dropsUntilChakkar <= 0) {
-      dropsUntilChakkar = 12;
+    if (stage) stageOnDrop();
+    if (tiltEvery()) dropsUntilChakkar--;
+    if (tiltEvery() && dropsUntilChakkar <= 0) {
+      dropsUntilChakkar = tiltEvery();
       const dir = tw.tiltDir;
       tw.tiltDir = Math.random() < 0.5 ? -1 : 1; // decided one round ahead (Tilt Warning)
       tiltAngle = dir * Math.min(0.24, 0.14 + level * 0.008);
@@ -1293,8 +1663,9 @@
     }
 
     currentTier = nextTier;
-    // Every 12th drop (dropCount % 12 === 0) is the Cutting Chai wildcard
-    nextTier = ((dropCount + 2) % 12 === 0) ? -1 : pickSpawnTier(); pulseNextPreview();
+    // Every 12th drop (dropCount % 12 === 0) is the Cutting Chai wildcard (a stage sets its own interval)
+    const ce = chaiEvery();
+    nextTier = (ce && (dropCount + 2) % ce === 0) ? -1 : pickSpawnTier(); pulseNextPreview();
     tw.curMys = tw.nextMys;
     tw.nextMys = TW("mystery") && nextTier >= 0 && seededRand() < 0.07;
     if (currentTier === -1) showToast("☕ Cutting Chai Wildcard READY!");
@@ -1365,6 +1736,8 @@
       const newLabel = `🔔 ${remDrops}`;
       if (chakkarPillEl.textContent !== newLabel) chakkarPillEl.textContent = newLabel;
       chakkarPillEl.classList.toggle("urgent", !gameOver && remDrops === 1);
+      const showTilt = tiltEvery() ? "" : "none";
+      if (chakkarPillEl.style.display !== showTilt) chakkarPillEl.style.display = showTilt;
     }
     const comboPillEl = document.getElementById("comboPill");
     if (comboPillEl) {
@@ -1397,7 +1770,7 @@
       tw.masalaT = Math.max(0, tw.masalaT - dt);
       if (Math.random() < 0.6) particles.push({ x: WALL_L + Math.random() * (WALL_R - WALL_L), y: 14, vx: (Math.random() - 0.5) * 20, vy: 180 + Math.random() * 120, life: 1.6, color: Math.random() < 0.5 ? "#dc2626" : "#f59e0b" });
     }
-    const insetTarget = bossLevel() ? 34 : 0;
+    const insetTarget = stage ? stageInset() : bossLevel() ? 34 : 0;
     if (tw.inset !== insetTarget) {
       tw.inset = tw.inset < insetTarget ? Math.min(insetTarget, tw.inset + 30 * dt) : Math.max(insetTarget, tw.inset - 30 * dt);
     }
@@ -1456,7 +1829,7 @@
                 chainCount = (nowMs - lastMergeAt <= 1400) ? (chainCount + 1) : 1;
                 lastMergeAt = nowMs;
                 maxComboRun = Math.max(maxComboRun, chainCount);
-                const totalPts = Math.round(pts * (1 + (chainCount - 1) * 0.25));
+                const totalPts = Math.round(pts * (1 + (chainCount - 1) * 0.25) * stageGolden(s.x, s.y, nt));
                 score += totalPts;
                 spawnPopup(s.x, s.y, `☕ 2x +${totalPts.toLocaleString()}`, "#f59e0b", true);
                 if (chainCount >= 2) spawnPopup(s.x, s.y - 24, `🔥 x${chainCount} COMBO!`, "#ec4899", true);
@@ -1498,7 +1871,7 @@
           lastMergeAt = nowMs;
           maxComboRun = Math.max(maxComboRun, chainCount);
           const comboMult = 1 + (chainCount - 1) * 0.25;
-          const totalPts = Math.round(pts * comboMult);
+          const totalPts = Math.round(pts * comboMult * stageGolden(mx, my, nt));
           const bonusPts = totalPts - pts;
           score += totalPts;
           if (chainCount >= 2) steamClear(); else steamRelief();
@@ -1550,9 +1923,12 @@
         danger = true; break;
       }
     }
+    if (stage) stageTick(dt);
     if (danger) {
       overflowTimer += dt;
-      if (overflowTimer >= 3.0 && !gameOver) {
+      if (overflowTimer >= 3.0 && !gameOver && stage) {
+        stageEnd("full");
+      } else if (overflowTimer >= 3.0 && !gameOver) {
         gameOver = true;
         clearSavedRun();
         runEnd();
@@ -1819,7 +2195,7 @@
       ctx.fillStyle = hint.isMatch ? "#10b981" : "#f59e0b";
       ctx.font = "bold 11px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(`★ BEST (${hintCharges})`, hint.x, 32);
+      ctx.fillText(`★ BEST (${hintCharges})`, hint.x, stage ? 58 : 32);
       ctx.restore();
     }
 
@@ -1829,20 +2205,32 @@
       const clampedX = Math.min(WALL_R - cur.r - 2, Math.max(WALL_L + cur.r + 2, aimX));
       const sy = spawnY(cur.r, clampedX);
       const land = landingAt(clampedX, cur.r);
-      const tgtY = Math.min(FLOOR, land.y + cur.r);   // where the snack's bottom touches down
+      let tgtX = clampedX, tgtY = Math.min(FLOOR, land.y + cur.r);   // where the snack's bottom touches down
+      // Stage roll preview: the line runs to the first contact point and an arrow shows which way it will roll
+      const preview = !!(stage && stage.twists.rollPreview);
+      let rollDir = 0;
+      if (preview && land.on) {
+        const b = land.on, sumR = b.r + cur.r;
+        tgtX = clampedX + (b.x - clampedX) * cur.r / sumR;
+        tgtY = land.y + (b.y - land.y) * cur.r / sumR;
+        const dx = clampedX - b.x;
+        rollDir = Math.abs(dx) > 1.5 ? Math.sign(dx) : (tiltAngle ? Math.sign(tiltAngle) : 0);
+      } else if (preview && tiltAngle) rollDir = Math.sign(tiltAngle);
       ctx.save();
       ctx.setLineDash([3, 5]);
-      ctx.strokeStyle = "rgba(180,83,9,0.4)";
+      ctx.strokeStyle = preview ? "rgba(180,83,9,0.6)" : "rgba(180,83,9,0.4)";
       ctx.beginPath();
       ctx.moveTo(clampedX, sy);
-      ctx.lineTo(clampedX, tgtY);
+      if (preview && land.on) ctx.lineTo(clampedX, land.y);
+      ctx.lineTo(tgtX, tgtY);
       ctx.stroke();
       ctx.restore();
-      if (!homeOpen) aimTarget = { x: clampedX, y: tgtY };
+      if (!homeOpen) aimTarget = { x: tgtX, y: tgtY, roll: preview && rollDir ? { dir: rollDir, cx: clampedX, cy: land.y, r: cur.r, on: land.on } : null };
       if (tw.curMys && TW("mystery") && currentTier >= 0) drawMysteryBox(ctx, clampedX, sy - 12, cur.r);
       else drawTreat(clampedX, sy - 12, cur.r, cur);
     }
 
+    if (stage) drawGoldenPlate(false);
     const masalaGlow = tw.masalaT > 0 && TW("masala");
     for (const b of bodies) {
       if (b.mystery) { drawMysteryBox(ctx, b.x, b.y, b.r); continue; }
@@ -1872,7 +2260,9 @@
       ctx.fillStyle = "#fffbeb"; ctx.strokeStyle = tc; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(tx, ty, 3.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.restore();
+      if (aimTarget.roll) drawRollArrow(aimTarget.roll);
     }
+    if (stage) drawGoldenPlate(true);
 
     for (const p of particles) {
       ctx.globalAlpha = Math.max(0, p.life * 2);
@@ -2023,7 +2413,7 @@
       tiltAngle = (Math.random() < 0.5 ? -1 : 1) * 0.16;
       tiltTimer = 1.6;
       showToast("⚔️ Rival Sent Chakkar Tilt!");
-    } else if (data.type === "gameover" && !gameOver) {
+    } else if (data.type === "gameover" && !gameOver && !stage) {
       gameOver = true;
       clearSavedRun();
       runEnd();
@@ -2038,6 +2428,7 @@
     } else if (data.type === "rematch") {
       peerScore = 0; peerLevel = 1; renderPeerBadge();
       renderTopScores();
+      if (stage) { stage = null; hideStageOverlay(); }
   resetGame(1);
       showToast("🔄 2P Rematch Started!");
     }
@@ -2092,9 +2483,9 @@
     };
   });
 
-  document.getElementById("modeEndlessBtn").onclick = () => { isDaily = false; renderTopScores();
+  document.getElementById("modeEndlessBtn").onclick = () => { isDaily = false; stage = null; renderTopScores();
   resetGame(1); backdrop.style.display = "none"; };
-  document.getElementById("modeDailyBtn").onclick = () => { isDaily = true; renderTopScores();
+  document.getElementById("modeDailyBtn").onclick = () => { isDaily = true; stage = null; renderTopScores();
   resetGame(1); backdrop.style.display = "none"; };
     document.getElementById("shareChallengeBtn").onclick = () => {
     if (!roomCode) {
@@ -2206,8 +2597,9 @@
         resBtn.style.display = "none";
       }
     }
-    document.getElementById("modeEndlessBtn").className = isDaily ? "btn sec" : "btn";
-    document.getElementById("modeDailyBtn").className = isDaily ? "btn" : "btn sec";
+    document.getElementById("modeEndlessBtn").className = isDaily || stage ? "btn sec" : "btn";
+    document.getElementById("modeDailyBtn").className = isDaily && !stage ? "btn" : "btn sec";
+    document.getElementById("modeStageBtn").className = stage ? "btn" : "btn sec";
     document.getElementById("soundBtn").textContent = soundOn ? "🔊 Sound: ON" : "🔇 Sound: OFF";
     document.getElementById("themeBtn").textContent = nightMode ? "🌙 Night" : "☀️ Day";
 
@@ -2295,7 +2687,7 @@
   function loop(now) {
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
-    if (!homeOpen) step(dt); // the board waits while the home screen is open
+    if (!homeOpen && !stageSelectOpen) step(dt); // the board waits while the home screen or stage list is open
     achCheckT -= dt;
     if (achCheckT <= 0) { achCheckT = 0.4; checkAchievements(); }
     draw();
@@ -2303,7 +2695,7 @@
   }
 
   function saveRunState() {
-    if (gameOver || isDaily) return;
+    if (gameOver || isDaily || stage) return;   // a stage never overwrites the saved Endless run
     if (score <= 0 && bodies.length === 0) return;
     store.set("savedRun", {
       score, level, dropCount, dropsUntilChakkar, maxComboRun,
@@ -2322,7 +2714,7 @@
       activePackKey = saved.activePackKey;
       store.set("packKey", activePackKey);
     }
-    isDaily = false;
+    isDaily = false; stage = null;
     resetGame(1);
     const validTier = t => typeof t === "number" && t >= -1 && t <= 13;
     score = Number(saved.score) || 0;
@@ -2411,6 +2803,7 @@
     freshBtn.onclick = () => {
       clearSavedRun();
       const startLv = parseInt(document.getElementById("startLvSelect")?.value || "1", 10) || 1;
+      stage = null;
       resetGame(startLv);
       backdrop.style.display = "none";
       showToast("🔄 Fresh Run Started!");
@@ -2666,7 +3059,8 @@
     const cont = document.getElementById("homeContinueBtn");
     cont.style.display = hasRun ? "inline-block" : "none";
     cont.textContent = `▶️ Continue (${score.toLocaleString()})`;
-    document.getElementById("homePlayBtn").textContent = hasRun ? "🆕 New Game" : "▶️ Play";
+    document.getElementById("homePlayBtn").textContent = stage ? "♾️ Endless" : hasRun ? "🆕 New Game" : "▶️ Play";
+    cont.textContent = stage && hasRun ? `▶️ Continue Stage ${stage.level}` : cont.textContent;
     const top = getActiveTiers()[13];
     document.getElementById("homeTopName").textContent = top ? top.label : "the top snack";
     document.getElementById("homeOverlay").style.display = "flex";
@@ -2680,11 +3074,18 @@
   }
   document.getElementById("homeContinueBtn").onclick = () => { hideHome(); coachStart(); };
   document.getElementById("homePlayBtn").onclick = () => {
+    if (stage) {   // leave Stage Mode: back to the saved Endless run if there is one
+      stage = null; hideStageOverlay();
+      if (!restoreSavedRun()) resetGame(1);
+      hideHome(); coachStart(); return;
+    }
     if (!gameOver && (score > 0 || bodies.length > 0)) { clearSavedRun(); resetGame(1); }
     else if (gameOver) resetGame(1);
     hideHome(); coachStart();
   };
   document.getElementById("howToPlayBtn").onclick = () => { backdrop.style.display = "none"; showHome(); };
+  document.getElementById("homeStageBtn").onclick = () => openStageSelect(true);
+  document.getElementById("modeStageBtn").onclick = () => { backdrop.style.display = "none"; openStageSelect(false); };
 
   // Tutorial while playing: short coach notes on the first game only
   let coachStep = store.get("coachDone", false) ? 99 : 0;
