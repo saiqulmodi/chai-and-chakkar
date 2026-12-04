@@ -1,6 +1,5 @@
-﻿__pycache__/
-*.py[cod]
-.venv/
-.env
-
-server.log*
+__pycache__/
+*.pyc
+server.log
+inspect_*.txt
+patch_*.txt
