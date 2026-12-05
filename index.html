@@ -370,16 +370,9 @@
     <canvas id="game" width="400" height="600"></canvas>
     <div id="homeOverlay">
       <div class="homeTitle">☕ Chai &amp; Chakkar</div>
-      <div class="homeGoal">🎯 Goal: merge snacks all the way up to 👑 <b id="homeTopName">Royal Veg Thali</b>. Keep the pile below the dashed line.</div>
+      
       <canvas id="howClip" width="240" height="200"></canvas>
-      <div class="howSteps">
-        👆 Move to aim, tap to drop.<br>
-        🟰 Two of the same snack merge into a bigger one.<br>
-        🔔 Every 12 drops the dabba tilts.<br>
-        ☕ Every 12th drop is a Cutting Chai: 2x on any snack.<br>
-        ⏳ Stall too long and the steam lid drops 1%/sec — chain combos or score bonus points to clear it!<br>
-        🌀 More twists in Menu → Twists.
-      </div>
+
       <div class="homeBtns">
         <button class="btn" id="homeContinueBtn" style="display:none;">▶️ Continue</button>
         <button class="btn" id="homePlayBtn">▶️ Play</button>
@@ -1491,7 +1484,18 @@
   }
 
   function resetGame(startLv = 1) {
-    bodies = []; particles = []; popups = []; confetti = []; rings = []; hitStop = 0; chainCount = 0; lastMergeAt = 0; shakeTime = 0; shakeMax = 0; shakeMag = 0; beatRecordThisRun = false; syncBestHudPill(false); dropCount = 0; maxComboRun = 1; const cp = document.getElementById("comboPill"); if (cp) cp.style.display = "none";
+    bodies = []; particles = []; popups = []; confetti = []; rings = []; hitStop = 0;
+    const initT = getActiveTiers();
+    if (initT && initT.length >= 3) {
+      const cx0 = W * 0.5, cy0 = H * 0.36;
+      bodies.push({ x: cx0, y: cy0, vx: 0, vy: 0, tier: 2, r: initT[2].r, age: 2, merged: false, sx: 1, sy: 1 });
+      for (let k = 0; k < 6; k++) {
+        const ang = (Math.PI / 3) * k;
+        const tIdx = k % 2;
+        const dist = initT[2].r + initT[tIdx].r + 3;
+        bodies.push({ x: cx0 + Math.cos(ang) * dist, y: cy0 + Math.sin(ang) * dist, vx: 0, vy: 0, tier: tIdx, r: initT[tIdx].r, age: 2, merged: false, sx: 1, sy: 1 });
+      }
+    } chainCount = 0; lastMergeAt = 0; shakeTime = 0; shakeMax = 0; shakeMag = 0; beatRecordThisRun = false; syncBestHudPill(false); dropCount = 0; maxComboRun = 1; const cp = document.getElementById("comboPill"); if (cp) cp.style.display = "none";
     level = stage ? stage.level : Math.max(1, startLv);
     score = level > 1 && !stage ? levelThreshold(level - 1) : 0;
     tw = freshTw();
@@ -1637,7 +1641,10 @@
     if (stage && stageDropsLeft() <= 0) return;
     const r = tierInfo(currentTier).r;
     const x = Math.min(WALL_R - r - 2, Math.max(WALL_L + r + 2, aimX));
-    bodies.push({ x, y: spawnY(r, x), vx: 0, vy: 40, tier: currentTier, r, age: 0, merged: false, mystery: tw.curMys && TW("mystery") });
+    const shotVx = (typeof slingVx === "number") ? slingVx : 0;
+    const shotVy = (typeof slingVy === "number" && slingVy > 60) ? slingVy : 120;
+    bodies.push({ x, y: spawnY(r, x), vx: shotVx, vy: shotVy, tier: currentTier, r, age: 0, merged: false, mystery: tw.curMys && TW("mystery"), sx: 1.18, sy: 0.85 });
+    slingVx = 0; slingVy = 0;
     if (currentTier >= 0) unlockTier(currentTier);
     dropCount++;
     idleTimer = 0;
@@ -1785,7 +1792,7 @@
     if (TW("recipe") && !gameOver) { recipeCheckT -= dt; if (recipeCheckT <= 0) { recipeCheckT = 0.5; checkRecipe(); } }
 
     const tiers = getActiveTiers();
-    const g = 980;
+    const g = 0;
     const gx = Math.sin(tiltAngle) * g;
     const gy = Math.cos(tiltAngle) * g;
     const subSteps = 4;
@@ -1807,9 +1814,10 @@
         b.x += b.vx * sdt;
         b.y += b.vy * sdt;
 
-        if (b.x - b.r < WALL_L) { b.x = WALL_L + b.r; b.vx = Math.abs(b.vx) * 0.22; }
-        if (b.x + b.r > WALL_R) { b.x = WALL_R - b.r; b.vx = -Math.abs(b.vx) * 0.22; }
-        if (b.y + b.r > FLOOR)  { if (b.vy > 140) { b.sx = 1.24; b.sy = 0.78; } b.y = FLOOR - b.r;  b.vy = -Math.abs(b.vy) * 0.2; b.vx *= (tw.slip > 0 && TW("spill")) ? 0.999 : 0.92; b.mystery = false; }
+        if (b.x - b.r < WALL_L) { b.x = WALL_L + b.r; b.vx = Math.abs(b.vx) * 0.78; if (Math.abs(b.vx) > 160) { b.sx = 0.82; b.sy = 1.2; rings.push({ x: WALL_L, y: b.y, r: 4, maxR: 26, color: "#f59e0b", life: 0.22, maxLife: 0.22 }); } }
+        if (b.x + b.r > WALL_R) { b.x = WALL_R - b.r; b.vx = -Math.abs(b.vx) * 0.78; if (Math.abs(b.vx) > 160) { b.sx = 0.82; b.sy = 1.2; rings.push({ x: WALL_R, y: b.y, r: 4, maxR: 26, color: "#f59e0b", life: 0.22, maxLife: 0.22 }); } }
+        if (b.y + b.r > FLOOR)  { b.y = FLOOR - b.r;  b.vy = -Math.abs(b.vy) * 0.85; b.mystery = false; }
+        if (b.y - b.r < 48)     { b.y = 48 + b.r;     b.vy =  Math.abs(b.vy) * 0.85; }
       }
 
       for (let i = 0; i < bodies.length; i++) {
@@ -1910,7 +1918,13 @@
               const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
               const velN = rvx * nx + rvy * ny;
               if (velN < 0) {
-                const imp = -(1 + 0.22) * velN * 0.5;
+                const rest = (Math.abs(velN) > 220) ? 0.74 : 0.34;
+                const imp = -(1 + rest) * velN * 0.5;
+                if (Math.abs(velN) > 260) {
+                  const cx = (a.x + b.x) * 0.5, cy = (a.y + b.y) * 0.5;
+                  rings.push({ x: cx, y: cy, r: 5, maxR: 32, color: "#fde68a", life: 0.24, maxLife: 0.24 });
+                  spawnParticles(cx, cy, "#fde68a", 6);
+                }
                 a.vx -= imp * nx; a.vy -= imp * ny;
                 b.vx += imp * nx; b.vy += imp * ny;
               }
@@ -1923,14 +1937,14 @@
     if (runChanged) saveRunState();
 
     // Steam lid creeps down 1%/sec once the player stalls past the grace window (paused in the menu)
-    if (!gameOver && !modalOpen()) {
+    if (!gameOver && !modalOpen() && dropCount > 0) {
       idleTimer += dt;
       if (idleTimer > IDLE_GRACE_SEC) topCreepPct = Math.min(100, topCreepPct + 1.0 * dt);
     }
     const dangerY = currentDangerY();
     let danger = false;
     for (const b of bodies) {
-      if (b.age > 1.0 && b.y - b.r < dangerY && Math.hypot(b.vx, b.vy) < 35) {
+      if (bodies.length >= 18 && Math.hypot(b.vx, b.vy) < 25) {
         danger = true; break;
       }
     }
@@ -2155,7 +2169,7 @@
     ctx.stroke();
 
     const lidY = currentDangerY();
-    if (topCreepPct >= 0.5) {
+    if (false) {
       const hot = topCreepPct >= 75;
       ctx.save();
       const lg = ctx.createLinearGradient(0, 0, 0, lidY);
@@ -2169,7 +2183,7 @@
       ctx.beginPath(); ctx.moveTo(WALL_L, lidY - 1); ctx.lineTo(WALL_R, lidY - 1); ctx.stroke();
       ctx.font = "800 10px system-ui, sans-serif"; ctx.textAlign = "right"; ctx.textBaseline = "bottom";
       ctx.fillStyle = hot ? "#fecaca" : "#fde68a";
-      ctx.fillText(`STEAM LID ${Math.round(topCreepPct)}%`, WALL_R - 6, lidY - 7);
+      
       ctx.restore();
     }
     ctx.save();
@@ -2245,13 +2259,73 @@
         rollDir = Math.abs(dx) > 1.5 ? Math.sign(dx) : (tiltAngle ? Math.sign(tiltAngle) : 0);
       } else if (preview && tiltAngle) rollDir = Math.sign(tiltAngle);
       ctx.save();
-      ctx.setLineDash([3, 5]);
-      ctx.strokeStyle = preview ? "rgba(180,83,9,0.6)" : "rgba(180,83,9,0.4)";
+      // Visual-only snack progression strip at top of board (no text)
+      const allTiers = getActiveTiers();
+      const stripY = 22, stepW = (WALL_R - WALL_L - 16) / allTiers.length;
+      for (let ti = 0; ti < allTiers.length; ti++) {
+        const tx = WALL_L + 8 + stepW * (ti + 0.5);
+        const tr = Math.min(9.5, 4.2 + ti * 0.42);
+        ctx.globalAlpha = ti === currentTier ? 1.0 : 0.48;
+        ctx.fillStyle = allTiers[ti].color;
+        ctx.beginPath(); ctx.arc(tx, stripY, tr, 0, Math.PI * 2); ctx.fill();
+        if (ti === currentTier) {
+          ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(tx, stripY, tr + 3, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1.0;
+
+      // Multi-bounce Carrom / Billiards bank-shot trajectory preview
+      const baseY = FLOOR - 38;
+      ctx.strokeStyle = "rgba(180, 83, 9, 0.25)";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(W * 0.5, H * 0.36, 54, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(WALL_L + 28, baseY); ctx.lineTo(WALL_R - 28, baseY); ctx.stroke();
+      ctx.beginPath(); ctx.arc(WALL_L + 28, baseY, 7, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(WALL_R - 28, baseY, 7, 0, Math.PI * 2); ctx.stroke();
+
+      const vx0 = (slingDragging && Math.hypot(slingVx, slingVy) > 60) ? slingVx : 0;
+      const vy0 = (slingDragging && Math.hypot(slingVx, slingVy) > 60) ? slingVy : -920;
+      let px = clampedX, py = baseY, pvx = vx0, pvy = vy0;
+      const simDt = 0.012;
+      ctx.setLineDash([5, 6]);
+      ctx.lineWidth = slingDragging ? 2.8 : 2.0;
+      ctx.strokeStyle = slingDragging ? "rgba(217, 119, 6, 0.9)" : "rgba(180, 83, 9, 0.45)";
       ctx.beginPath();
-      ctx.moveTo(clampedX, sy);
-      if (preview && land.on) ctx.lineTo(clampedX, land.y);
-      ctx.lineTo(tgtX, tgtY);
+      ctx.moveTo(px, py);
+      for (let stepI = 0; stepI < 75; stepI++) {
+        pvx *= 0.985; pvy *= 0.985;
+        px += pvx * simDt;
+        py += pvy * simDt;
+        if (px - cur.r < WALL_L) { px = WALL_L + cur.r; pvx = Math.abs(pvx) * 0.85; ctx.lineTo(px, py); }
+        if (px + cur.r > WALL_R) { px = WALL_R - cur.r; pvx = -Math.abs(pvx) * 0.85; ctx.lineTo(px, py); }
+        if (py - cur.r < 48)     { py = 48 + cur.r;     pvy = Math.abs(pvy) * 0.85; ctx.lineTo(px, py); }
+        let hitBody = false;
+        for (const ob of bodies) {
+          if (Math.hypot(ob.x - px, ob.y - py) <= ob.r + cur.r) { hitBody = true; break; }
+        }
+        if (hitBody) { ctx.lineTo(px, py); break; }
+        if (stepI % 2 === 0) ctx.lineTo(px, py);
+      }
       ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = slingDragging ? "#f59e0b" : "rgba(217, 119, 6, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(px, py, cur.r, 0, Math.PI * 2); ctx.stroke();
+      if (slingDragging) {
+        const pwr = Math.min(1, Math.hypot(slingVx, slingVy) / 1650);
+        const normV = Math.hypot(slingVx, slingVy) || 1;
+        const pullLen = 24 + pwr * 60;
+        ctx.strokeStyle = "rgba(239, 68, 68, 0.85)";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(clampedX, baseY);
+        ctx.lineTo(clampedX - (slingVx / normV) * pullLen, baseY - (slingVy / normV) * pullLen);
+        ctx.stroke();
+        ctx.strokeStyle = pwr > 0.75 ? "#ef4444" : "#10b981";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.arc(clampedX, baseY, cur.r + 7 + pwr * 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pwr); ctx.stroke();
+      }
       ctx.restore();
       if (!homeOpen) aimTarget = { x: tgtX, y: tgtY, roll: preview && rollDir ? { dir: rollDir, cx: clampedX, cy: land.y, r: cur.r, on: land.on } : null };
       if (tw.curMys && TW("mystery") && currentTier >= 0) drawMysteryBox(ctx, clampedX, sy - 12, cur.r);
@@ -2380,10 +2454,55 @@
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     return ((clientX - rect.left) / rect.width) * W;
   }
-  canvas.addEventListener("mousemove", e => { aimX = pointerX(e); });
-  canvas.addEventListener("click", e => { aimX = pointerX(e); dropSnack(); });
-  canvas.addEventListener("touchmove", e => { e.preventDefault(); aimX = pointerX(e); }, { passive: false });
-  canvas.addEventListener("touchend", e => { e.preventDefault(); dropSnack(); }, { passive: false });
+  let slingDragging = false, slingStartX = 0, slingStartY = 0, slingVx = 0, slingVy = 0;
+  function pointerXY(e) {
+    const rect = canvas.getBoundingClientRect();
+    const src = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
+    return {
+      x: ((src.clientX - rect.left) / rect.width) * W,
+      y: ((src.clientY - rect.top) / rect.height) * H
+    };
+  }
+  function beginAim(e) {
+    const pt = pointerXY(e);
+    slingDragging = true;
+    slingStartX = pt.x;
+    slingStartY = pt.y;
+    aimX = pt.x;
+    slingVx = 0;
+    slingVy = -920;
+  }
+  function updateAim(e) {
+    const pt = pointerXY(e);
+    if (!slingDragging) { aimX = pt.x; return; }
+    const dx = pt.x - slingStartX;
+    const dy = pt.y - slingStartY;
+    const pullDist = Math.hypot(dx, dy);
+    if (pullDist < 10) {
+      aimX = pt.x;
+      slingVx = 0;
+      slingVy = -920;
+    } else {
+      // Pull-back slingshot (or drag toward target): aim angle + power up to 1350 px/s
+      const dirX = dy > 6 ? -dx : dx;
+      const dirY = dy > 6 ? -dy : Math.min(-30, dy);
+      const norm = Math.hypot(dirX, dirY) || 1;
+      const speed = Math.min(1650, 420 + pullDist * 7.5);
+      slingVx = (dirX / norm) * speed;
+      slingVy = Math.min(-180, (dirY / norm) * speed);
+    }
+  }
+  function releaseAim() {
+    if (!slingDragging) return;
+    slingDragging = false;
+    dropSnack();
+  }
+  canvas.addEventListener("mousedown", e => { beginAim(e); });
+  window.addEventListener("mousemove", e => { updateAim(e); });
+  window.addEventListener("mouseup", () => { releaseAim(); });
+  canvas.addEventListener("touchstart", e => { e.preventDefault(); beginAim(e); }, { passive: false });
+  canvas.addEventListener("touchmove", e => { e.preventDefault(); updateAim(e); }, { passive: false });
+  canvas.addEventListener("touchend", e => { e.preventDefault(); releaseAim(); }, { passive: false });
 
   // Desktop Keyboard Controls (Left/Right Arrows or A/D to aim, Space/Down/S/Enter to drop)
   const keysDown = { left: false, right: false };
@@ -3148,7 +3267,7 @@
   document.getElementById("modeStageBtn").onclick = () => { backdrop.style.display = "none"; openStageSelect(false); };
 
   // Tutorial while playing: short coach notes on the first game only
-  let coachStep = store.get("coachDone", false) ? 99 : 0;
+  let coachStep = 99;
   function coachStart() {
     if (coachStep === 0) { showToast("👆 Move to aim, tap to drop"); coachStep = 1; }
   }
@@ -3167,10 +3286,10 @@
 
   connectRoom();
   renderTopScores();
-  if (!restoreSavedRun()) {
+  clearSavedRun(); if (true) {
     resetGame(1);
   }
-  showHome();
+  hideHome();
   // Live 2-player ping: round trip to the rival through the relay (me -> relay -> rival -> relay -> me).
   // Shown only after a 2-player room is joined; single play has no network lag to show.
   (function () {
@@ -3224,6 +3343,9 @@
 </script>
 </body>
 </html>
+
+
+
 
 
 
