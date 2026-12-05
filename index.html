@@ -356,7 +356,7 @@
     <div id="title">Chai &amp; Chakkar</div>
     <div class="pills">
       <div class="pill" id="scorePill" title="Score (level)">0</div>
-      <div class="pill" id="chakkarPill">🔔 12</div><div class="pill" id="chaiPill" title="Drops until Cutting Chai Wildcard">☕ 12</div>
+      <div class="pill" id="chaiPill" title="Drops until Cutting Chai Wildcard">☕ 12</div>
       <div class="pill" id="nextPill">Next: <canvas id="nextMini" width="20" height="20"></canvas></div>
     </div>
     <span id="bestHudPill" title="All-Time Personal Best">👑 0</span><span id="chakkarHudPill" title="Drops until next Chakkar tilt">🔔 12</span><span id="comboPill">🔥 x2</span><span id="pingHudPill" style="display:none" title="2-player ping: round trip to your rival through the relay" role="button" aria-label="2-player ping, tap to refresh"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M0.8 8.2h4.6l-.5 3.9a.9.9 0 0 1-.9.8H2.2a.9.9 0 0 1-.9-.8z" fill="#d97706" stroke="#fde68a" stroke-width=".7"/><circle id="pingDot" cx="3.1" cy="5.4" r="1.4" fill="#fde68a"/><rect id="pingBar1" x="6.4" y="9" width="2" height="4" rx=".5" fill="#fde68a" opacity=".25"/><rect id="pingBar2" x="9" y="6" width="2" height="7" rx=".5" fill="#fde68a" opacity=".25"/><rect id="pingBar3" x="11.6" y="2.6" width="2" height="10.4" rx=".5" fill="#fde68a" opacity=".25"/></svg><span id="pingMsText">-- ms</span></span><button class="pill-btn" id="hudMuteBtn" title="Toggle Sound & Haptics" aria-label="Toggle Sound">🔊</button><button id="menuBtn">☰ Menu</button>
@@ -868,7 +868,7 @@
   const FLOOR = H - 22, DANGER_Y = 105;
   let WALL_L = 22, WALL_R = W - 22; // move inward on Tiffin Boss levels
 
-  let bodies = [], particles = [], popups = [], confetti = []; let chainCount = 0, lastMergeAt = 0, shakeTime = 0, shakeMax = 0, shakeMag = 0;
+  let bodies = [], particles = [], popups = [], confetti = [], rings = [], hitStop = 0; let chainCount = 0, lastMergeAt = 0, shakeTime = 0, shakeMax = 0, shakeMag = 0;
   function triggerShake(mag = 6, dur = 0.28) {
     shakeMag = Math.max(shakeMag, mag);
     shakeTime = Math.max(shakeTime, dur);
@@ -1491,7 +1491,7 @@
   }
 
   function resetGame(startLv = 1) {
-    bodies = []; particles = []; popups = []; confetti = []; chainCount = 0; lastMergeAt = 0; shakeTime = 0; shakeMax = 0; shakeMag = 0; beatRecordThisRun = false; syncBestHudPill(false); dropCount = 0; maxComboRun = 1; const cp = document.getElementById("comboPill"); if (cp) cp.style.display = "none";
+    bodies = []; particles = []; popups = []; confetti = []; rings = []; hitStop = 0; chainCount = 0; lastMergeAt = 0; shakeTime = 0; shakeMax = 0; shakeMag = 0; beatRecordThisRun = false; syncBestHudPill(false); dropCount = 0; maxComboRun = 1; const cp = document.getElementById("comboPill"); if (cp) cp.style.display = "none";
     level = stage ? stage.level : Math.max(1, startLv);
     score = level > 1 && !stage ? levelThreshold(level - 1) : 0;
     tw = freshTw();
@@ -1523,8 +1523,8 @@
   function updateHUD() {
     const tiers = getActiveTiers();
     document.getElementById("scorePill").textContent = stage ? `${score.toLocaleString()} · 🎯L${stage.level}` : `${score.toLocaleString()} · ⭐${level}`;
-    document.getElementById("chakkarPill").textContent = `🔔 ${dropsUntilChakkar}`;
-    document.getElementById("chakkarPill").style.display = tiltEvery() ? "" : "none";
+    
+    
     const ce = chaiEvery();
     const chaiRem = ce ? ce - (dropCount % ce) : 0;
     const chaiEl = document.getElementById("chaiPill");
@@ -1625,7 +1625,7 @@
     const el = document.getElementById("nextCanvas")
       || document.getElementById("nextBadge")
       || document.getElementById("nextPreview")
-      || document.getElementById("nextItem");
+      || document.getElementById("nextPill");
     if (!el) return;
     el.classList.remove("next-pop");
     void el.offsetWidth;
@@ -1715,6 +1715,13 @@
   }
 
   function step(dt) {
+    if (hitStop > 0) { hitStop = Math.max(0, hitStop - dt); return; }
+    for (const b of bodies) {
+      b.sx = b.sx ? b.sx + (1 - b.sx) * Math.min(1, dt * 16) : 1;
+      b.sy = b.sy ? b.sy + (1 - b.sy) * Math.min(1, dt * 16) : 1;
+    }
+    for (const rg of rings) { rg.r += (rg.maxR - rg.r) * Math.min(1, dt * 10); rg.life -= dt; }
+    rings = rings.filter(rg => rg.life > 0);
     if (!gameOver && score > personalBest && score > 0) {
       const hadPriorBest = personalBest > 0;
       personalBest = score;
@@ -1802,7 +1809,7 @@
 
         if (b.x - b.r < WALL_L) { b.x = WALL_L + b.r; b.vx = Math.abs(b.vx) * 0.22; }
         if (b.x + b.r > WALL_R) { b.x = WALL_R - b.r; b.vx = -Math.abs(b.vx) * 0.22; }
-        if (b.y + b.r > FLOOR)  { b.y = FLOOR - b.r;  b.vy = -Math.abs(b.vy) * 0.2; b.vx *= (tw.slip > 0 && TW("spill")) ? 0.999 : 0.92; b.mystery = false; }
+        if (b.y + b.r > FLOOR)  { if (b.vy > 140) { b.sx = 1.24; b.sy = 0.78; } b.y = FLOOR - b.r;  b.vy = -Math.abs(b.vy) * 0.2; b.vx *= (tw.slip > 0 && TW("spill")) ? 0.999 : 0.92; b.mystery = false; }
       }
 
       for (let i = 0; i < bodies.length; i++) {
@@ -1834,7 +1841,9 @@
                 spawnPopup(s.x, s.y, `☕ 2x +${totalPts.toLocaleString()}`, "#f59e0b", true);
                 if (chainCount >= 2) spawnPopup(s.x, s.y - 24, `🔥 x${chainCount} COMBO!`, "#ec4899", true);
                 if (chainCount >= 2) steamClear(); else steamRelief();
-                bodies.push({ x: s.x, y: s.y, vx: 0, vy: -35, tier: nt, r: tiers[nt].r, age: 0, merged: false });
+                bodies.push({ x: s.x, y: s.y, vx: 0, vy: -35, tier: nt, r: tiers[nt].r, age: 0, merged: false, sx: 1.35, sy: 1.35 });
+                rings.push({ x: s.x, y: s.y, r: tiers[nt].r * 0.5, maxR: tiers[nt].r * 2.1, color: "#fde68a", life: 0.35, maxLife: 0.35 });
+                hitStop = 0.032;
                 unlockTier(nt);
                 onSnackMade(nt, s.x, s.y);
                 spawnParticles(s.x, s.y, "#fde68a", 18);
@@ -1881,7 +1890,9 @@
             tone(480 + Math.min(chainCount, 8) * 75, 0.11, "triangle", 0.13);
             buzz([18, 20, 28]); if (chainCount >= 4) triggerShake(Math.min(8, 3 + chainCount * 0.6), 0.26);
           }
-                bodies.push({ x: mx, y: my, vx: 0, vy: -35, tier: nt, r: tiers[nt].r, age: 0, merged: false });
+                bodies.push({ x: mx, y: my, vx: 0, vy: -35, tier: nt, r: tiers[nt].r, age: 0, merged: false, sx: 1.32, sy: 1.32 });
+                rings.push({ x: mx, y: my, r: tiers[nt].r * 0.5, maxR: tiers[nt].r * 1.9, color: tiers[nt].color, life: 0.32, maxLife: 0.32 });
+                if (nt >= 6) hitStop = 0.03;
                 unlockTier(nt);
                 onSnackMade(nt, mx, my);
                 coachOnMerge();
@@ -1953,6 +1964,23 @@
       overflowTimer = Math.max(0, overflowTimer - dt * 1.5);
     }
 
+    if (TW("arrow") && tiltEvery() && dropsUntilChakkar <= 2 && !gameOver) {
+      ctx.save();
+      ctx.globalAlpha = dropsUntilChakkar === 1 ? 0.85 : 0.4;
+      ctx.fillStyle = "#f59e0b";
+      ctx.font = "900 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(tw.tiltDir < 0 ? "⬅️ NEXT TILT LEFT" : "NEXT TILT RIGHT ➡️", (WALL_L + WALL_R) / 2, DANGER_Y - 8);
+      ctx.restore();
+    }
+    for (const rg of rings) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, rg.life / rg.maxLife) * 0.75;
+      ctx.strokeStyle = rg.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
     for (const p of particles) {
       p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
     }
@@ -2235,7 +2263,7 @@
     for (const b of bodies) {
       if (b.mystery) { drawMysteryBox(ctx, b.x, b.y, b.r); continue; }
       if (masalaGlow) { ctx.save(); ctx.shadowColor = "#dc2626"; ctx.shadowBlur = 12; }
-      drawTreat(b.x, b.y, b.r, b.tier === -1 ? CHAI_WILDCARD : tiers[b.tier]);
+      drawTreat(b.x, b.y, b.r, b.tier === -1 ? CHAI_WILDCARD : tiers[b.tier], b.sx || 1, b.sy || 1);
       if (masalaGlow) ctx.restore();
     }
 
@@ -2264,6 +2292,23 @@
     }
     if (stage) drawGoldenPlate(true);
 
+    if (TW("arrow") && tiltEvery() && dropsUntilChakkar <= 2 && !gameOver) {
+      ctx.save();
+      ctx.globalAlpha = dropsUntilChakkar === 1 ? 0.85 : 0.4;
+      ctx.fillStyle = "#f59e0b";
+      ctx.font = "900 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(tw.tiltDir < 0 ? "⬅️ NEXT TILT LEFT" : "NEXT TILT RIGHT ➡️", (WALL_L + WALL_R) / 2, DANGER_Y - 8);
+      ctx.restore();
+    }
+    for (const rg of rings) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, rg.life / rg.maxLife) * 0.75;
+      ctx.strokeStyle = rg.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
     for (const p of particles) {
       ctx.globalAlpha = Math.max(0, p.life * 2);
       ctx.fillStyle = p.color;
@@ -2299,17 +2344,32 @@
     ctx.restore(); // shake: without this the shake offset piled up every frame and the board drifted
   }
 
-  function drawTreat(x, y, r, tier) {
+  function drawTreat(x, y, r, tier, sx = 1, sy = 1) {
     ctx.save();
     ctx.translate(x, y);
+    ctx.scale(sx, sy);
+    // Soft contact drop shadow
+    ctx.beginPath();
+    ctx.arc(2, 3, r, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(24, 12, 4, 0.22)";
+    ctx.fill();
+    // Base token disc
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fillStyle = tier.color;
-    if (tier.wildcard) { ctx.shadowColor = "#fbbf24"; ctx.shadowBlur = 14; }
+    if (tier.wildcard) { ctx.shadowColor = "#fbbf24"; ctx.shadowBlur = 16; }
     ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = tier.wildcard ? "#fde68a" : "rgba(255,255,255,0.68)";
+    // Glossy 3D radial highlight & rim shade
+    const gloss = ctx.createRadialGradient(-r * 0.32, -r * 0.35, r * 0.08, 0, 0, r);
+    gloss.addColorStop(0, "rgba(255, 255, 255, 0.34)");
+    gloss.addColorStop(0.55, "rgba(255, 255, 255, 0.04)");
+    gloss.addColorStop(1, "rgba(0, 0, 0, 0.26)");
+    ctx.fillStyle = gloss;
+    ctx.fill();
+    // Outer brass/cream rim
+    ctx.lineWidth = tier.wildcard ? 2.6 : 2.1;
+    ctx.strokeStyle = tier.wildcard ? "#fde68a" : "rgba(255,250,240,0.75)";
     ctx.stroke();
     drawVectorArt(ctx, tier.art, r);
     ctx.restore();
@@ -3164,6 +3224,7 @@
 </script>
 </body>
 </html>
+
 
 
 
