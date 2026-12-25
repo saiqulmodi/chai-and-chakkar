@@ -59,6 +59,8 @@
     box-shadow: 0 2px 5px rgba(0,0,0,0.15);
   }
   #menuBtn:active { transform: scale(0.96); }
+  #hudMuteBtn { min-width: 44px; min-height: 44px; font-size: 1.2rem; display: inline-flex; align-items: center; justify-content: center; }   /* big enough for a thumb */
+  #topbar, #lvBarWrap { flex-shrink: 0; }
   #lvBarWrap {
     width: min(420px, 96vw); height: 6px; background: var(--card);
     border: 1px solid var(--border); border-radius: 99px;
@@ -72,7 +74,7 @@
   #canvasWrap {
     position: relative;
     width: min(400px, 95vw);
-    height: min(600px, 80dvh);
+    height: min(600px, 80dvh); flex: 0 1 auto; min-height: 0;   /* gives way to the top bar, so the board is never cut off */
     display: flex; align-items: center; justify-content: center;
   }
   canvas#game {
